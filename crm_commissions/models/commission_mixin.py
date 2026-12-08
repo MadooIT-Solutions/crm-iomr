@@ -1,6 +1,8 @@
 # Copyright 2026 IOMR - Rodrigo
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+from dateutil.relativedelta import relativedelta
+
 from odoo import api, fields, models
 
 # ``sale_credit_card_fee`` (and its l10n_br flavour) bill the card
@@ -328,6 +330,67 @@ class CommissionLineMixin(models.AbstractModel):
             commission, subtotal, product, quantity
         )
 
+    def _get_progressive_target(self, refresh=True):
+        """Meta de comissão progressiva do mês da venda.
+
+        A taxa progressiva depende da performance final do mês em que a venda
+        foi feita. Depois que o mês fecha a meta muda para ``achieved`` ou
+        ``lost``, e a busca pela meta ``in_progress`` deixava de encontrá-la:
+        o cálculo caía na faixa de 100% e pagava a comissão errada no
+        fechamento.
+
+        O mês é sempre o do pedido de venda (``date_order``), não o mês do
+        pagamento da fatura: a venda pertence à performance do mês em que foi
+        realizada. Com ``refresh``, a performance é recalculada com as vendas
+        do período antes de ser usada, para o fechamento refletir o resultado
+        atual do mês.
+        """
+        self.ensure_one()
+        # Bookkeeping interno: o valor da linha não pode quebrar a confirmação
+        # do pedido nem o lançamento da fatura para usuários sem acesso às
+        # metas (financeiro, vendedores com regras restritas, etc.).
+        record = self.sudo()
+        order = record._get_source_sale_order()
+        if not order or not order.opportunity_id or not order.opportunity_id.user_id:
+            return self.env["crm.commission.target"]
+        partner = order.opportunity_id.user_id.partner_id
+        agent = partner if partner.type_partner == "orientadora" else False
+        if not agent and partner.type_partner == "sdr":
+            agent = (
+                record.env["res.partner"]
+                .sudo()
+                .search(
+                    [
+                        ("type_partner", "=", "orientadora"),
+                        ("sdr_agent_ids", "in", partner.id),
+                    ],
+                    limit=1,
+                )
+            )
+        if not agent:
+            return self.env["crm.commission.target"]
+        reference = order.date_order or fields.Datetime.now()
+        if isinstance(reference, str):
+            reference = fields.Datetime.to_datetime(reference)
+        month_start = reference.date().replace(day=1)
+        next_month = month_start + relativedelta(months=1)
+        target = (
+            record.env["crm.commission.target"]
+            .sudo()
+            .search(
+                [
+                    ("agent_id", "=", agent.id),
+                    ("target_date", ">=", month_start),
+                    ("target_date", "<", next_month),
+                ],
+                order="target_date desc",
+                limit=1,
+            )
+        )
+        if target and refresh:
+            target._refresh_closing_indicators()
+        return target
+
     def _get_commission_amount(self, commission, subtotal, product, quantity):
         self.ensure_one()
         if commission and commission.amount_base_type == "net_amount_deduction":
@@ -352,38 +415,7 @@ class CommissionLineMixin(models.AbstractModel):
                 commission_categ_ids = set(commission.categ_ids.ids)
                 if not any(cid in commission_categ_ids for cid in categ_ids):
                     return 0.0
-            order = (
-                self.object_id.order_id
-                if hasattr(self.object_id, "order_id")
-                else False
-            )
-            target = False
-            is_crm_ok = True
-            if order and order.opportunity_id and order.opportunity_id.user_id:
-                partner = order.opportunity_id.user_id.partner_id
-                agent = partner if partner.type_partner == "orientadora" else False
-                if not agent and partner.type_partner == "sdr":
-                    agent = self.env["res.partner"].search(
-                        [
-                            ("type_partner", "=", "orientadora"),
-                            ("sdr_agent_ids", "in", partner.id),
-                        ],
-                        limit=1,
-                    )
-                if agent:
-                    target = self.env["crm.commission.target"].search(
-                        [
-                            ("agent_id", "=", agent.id),
-                            ("state", "=", "in_progress"),
-                        ],
-                        order="target_date desc",
-                        limit=1,
-                    )
-                    if target:
-                        # No fechamento a comissão é recalculada com o último
-                        # IS-CRM registrado dentro do mês e a performance (%)
-                        # mais recente da meta do mês correspondente.
-                        target._refresh_closing_indicators()
+            target = self._get_progressive_target()
             performance_pct = target.performance_pct if target else 100.0
             is_crm_ok = target.is_crm_ok if target else True
             if "is_crm_ok" in self.env.context:

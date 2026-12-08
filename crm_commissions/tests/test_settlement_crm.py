@@ -731,6 +731,73 @@ class TestCrmSettlement(TransactionCase):
         self.assertEqual(performance_line.target_id, target)
         self.assertEqual(recovery_line.quarterly_bonus_id, bonus)
 
+    def test_12_closing_refreshes_progressive_commission(self):
+        """O fechamento usa a performance atual do mês da venda.
+
+        A comissão progressiva é gravada em ``sale.order.line.agent.amount``
+        com a performance do momento do pedido. Depois que o mês fecha, a meta
+        sai de ``in_progress`` e a performance pode ser outra; antes do
+        fechamento a performance do mês da venda precisa ser recalculada e as
+        linhas de comissão do pedido/fatura atualizadas.
+        """
+        user = self.env["res.users"].create(
+            {
+                "name": "Vendedora Progressiva Settlement",
+                "login": "vendedora_progressiva_settlement",
+                "partner_id": self.partner.id,
+                "company_id": self.env.company.id,
+                "company_ids": [(6, 0, self.env.company.ids)],
+            }
+        )
+        opportunity = self.env["crm.lead"].create(
+            {
+                "name": "Oportunidade Progressiva Settlement",
+                "type": "opportunity",
+                "user_id": user.id,
+            }
+        )
+        target = self._create_target(date(2026, 3, 1), 2000.0)
+        order = self._create_confirmed_sale(
+            date(2026, 3, 15), 1000.0, opportunity=opportunity
+        )
+        agent = order.order_line.agent_ids.filtered(
+            lambda line: line.commission_id == self.commission
+        )
+        self.assertTrue(agent)
+
+        # A performance do mês sobe para 75%, mas o mês já fechou (meta lost).
+        # Sem o refresh no fechamento, o cálculo antigo não encontrava a meta
+        # in_progress e caía na faixa de 100%.
+        self.env["commission.sale"].create(
+            {
+                "name": "Venda Settlement Progressiva 2026-03-20",
+                "owner_member_id": self.member.id,
+                "patient_name": "Paciente Settlement Progressiva",
+                "surgery_type": "catarata",
+                "sale_category": "particular",
+                "date": date(2026, 3, 20),
+                "hospital_gross_amount": 500.0,
+                "status": "confirmed",
+                "line_ids": [(0, 0, {"line_type": "hospital", "amount": 500.0})],
+            }
+        )
+        target._refresh_closing_indicators()
+        self.assertEqual(target.performance_pct, 75.0)
+        self.assertEqual(target.state, "lost")
+
+        _invoice, agent_lines = self._create_paid_invoice(
+            order, date(2026, 3, 15), date(2026, 4, 2)
+        )
+        self._make_settle_wizard("sale_invoice", date(2026, 5, 1)).action_settle()
+
+        settlement_line = self.SettleLine.search(
+            [("invoice_agent_line_id", "in", agent_lines.ids)]
+        )
+        self.assertEqual(len(settlement_line), 1)
+        # 75% -> 0,45% + 0,25% IS-CRM = 0,70% de 1.000 = 7,00.
+        self.assertAlmostEqual(settlement_line.settled_amount, 7.0)
+        self.assertAlmostEqual(agent.amount, 7.0)
+
     def _register_payment(self, invoice, payment_date, amount=None):
         """Register a payment for the invoice on ``payment_date``.
 
@@ -803,33 +870,34 @@ class TestCrmSettlement(TransactionCase):
         self._register_payment(invoice, payment_date)
         return invoice, agent_lines
 
-    def _create_confirmed_sale(self, target_date, amount):
+    def _create_confirmed_sale(self, target_date, amount, opportunity=None):
         customer = self.env["res.partner"].create(
             {
                 "name": f"Cliente Settlement {target_date:%Y-%m}",
                 "agent_ids": [(6, 0, [self.partner.id])],
             }
         )
-        order = self.env["sale.order"].create(
-            {
-                "partner_id": customer.id,
-                "date_order": datetime.combine(target_date, time(12, 0)),
-                "order_line": [
-                    (
-                        0,
-                        0,
-                        {
-                            "product_id": self.product.id,
-                            "product_uom_qty": 1,
-                            "price_unit": amount,
-                            # Sem imposto padrão da empresa: o atingido da meta
-                            # é lido do valor total do pedido.
-                            "tax_id": [(5, 0, 0)],
-                        },
-                    )
-                ],
-            }
-        )
+        order_vals = {
+            "partner_id": customer.id,
+            "date_order": datetime.combine(target_date, time(12, 0)),
+            "order_line": [
+                (
+                    0,
+                    0,
+                    {
+                        "product_id": self.product.id,
+                        "product_uom_qty": 1,
+                        "price_unit": amount,
+                        # Sem imposto padrão da empresa: o atingido da meta
+                        # é lido do valor total do pedido.
+                        "tax_id": [(5, 0, 0)],
+                    },
+                )
+            ],
+        }
+        if opportunity:
+            order_vals["opportunity_id"] = opportunity.id
+        order = self.env["sale.order"].create(order_vals)
         order.order_line.agent_ids = [
             (5, 0, 0),
             (

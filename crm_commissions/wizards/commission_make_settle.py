@@ -67,6 +67,57 @@ class CommissionMakeSettle(models.TransientModel):
             return False
         return True
 
+    def _refresh_progressive_sale_commissions(self, invoice_agent_lines):
+        """Recalcula a comissão progressiva gravada antes de fechar a fatura.
+
+        A comissão progressiva é armazenada em ``sale.order.line.agent.amount``
+        no momento do pedido e depende da performance da meta do mês. Quando o
+        mês fecha, a performance muda, mas o valor gravado continua o da data
+        da venda. O fechamento da fatura usa esse valor
+        (``_get_settlement_base_amount``) ou o ``amount`` da própria linha da
+        fatura, então ele precisa ser atualizado antes do cálculo.
+
+        Para cada pedido das faturas que serão fechadas, recalculamos os
+        indicadores da meta do mês da venda e recomputamos os agentes
+        progressivos do pedido e da fatura. Assim a taxa final do período é a
+        que vale no fechamento, sem alterar fechamentos já faturados (as
+        linhas já liquidadas são descartadas antes desta etapa).
+        """
+        if not invoice_agent_lines:
+            return
+        orders = self.env["sale.order"]
+        for line in invoice_agent_lines:
+            orders |= line._get_settlement_sale_orders()
+        if not orders:
+            return
+        progressive_sale_agents = orders.mapped("order_line.agent_ids").filtered(
+            lambda agent: agent.commission_id.commission_type == "progressive"
+        )
+        # Atualiza uma única vez cada meta dos meses envolvidos: a busca por
+        # linha repetiria a mesma consulta e a mesma gravação de indicadores.
+        targets = self.env["crm.commission.target"]
+        for agent in progressive_sale_agents:
+            targets |= agent._get_progressive_target(refresh=False)
+        # Pode haver mais de uma meta (vendas de meses diferentes na mesma
+        # fatura), então o refresh, que é de um registro por vez, roda em loop.
+        for target in targets:
+            target._refresh_closing_indicators()
+        if progressive_sale_agents:
+            self.env.add_to_compute(
+                self.env["sale.order.line.agent"]._fields["amount"],
+                progressive_sale_agents,
+            )
+            self.env.flush_all()
+        progressive_invoice_agents = invoice_agent_lines.filtered(
+            lambda line: line.commission_id.commission_type == "progressive"
+        )
+        if progressive_invoice_agents:
+            self.env.add_to_compute(
+                self.env["account.invoice.line.agent"]._fields["amount"],
+                progressive_invoice_agents,
+            )
+            self.env.flush_all()
+
     def _get_agent_lines(self, agent, date_to_agent):
         self.ensure_one()
         # The mass settlement wizard passes a context flag because the standard
@@ -129,6 +180,10 @@ class CommissionMakeSettle(models.TransientModel):
             lines = lines.filtered(self._is_in_mass_period)
         if self.settlement_type == "sale_invoice":
             lines = self._exclude_already_settled_invoice_lines(lines)
+            # A performance do mês da venda pode ter mudado desde que o pedido
+            # foi criado. Atualiza as linhas do pedido/fatura antes de calcular
+            # a base da liquidação (e antes de descartar linhas de valor zero).
+            self._refresh_progressive_sale_commissions(lines)
         # Linhas de origem cujo valor calculado é zero (adiantamentos, entradas,
         # descontos sem comissão) não devem virar linha de fechamento: ficam
         # escondidas na tela e só poluem a lista. Filtrar aqui evita também
