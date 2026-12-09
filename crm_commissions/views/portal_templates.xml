@@ -29,6 +29,14 @@
 <t t-set="config_card" t-value="True"/>
 </t>
 </t>
+<t t-if="request.env.user.partner_id.type_partner in ('doctorint', 'doctorext')">
+<t t-call="portal.portal_docs_entry">
+<t t-set="title">Indicações</t>
+<t t-set="text">Acompanhe as indicações e os retornos dos seus pacientes.</t>
+<t t-set="url" t-value="'/my/indicacoes'"/>
+<t t-set="config_card" t-value="True"/>
+</t>
+</t>
 
 </xpath>
 </template>
@@ -44,7 +52,7 @@
 
 <div class="o_portal_doctor">
 
-<form method="get" action="/my/opportunities" class="row mb-3 align-items-end">
+<form method="get" t-att-action="request.httprequest.path" class="row mb-3 align-items-end">
   <div class="col-auto">
     <label class="form-label small text-muted mb-1" title="Filtrar oportunidades a partir desta data">Data Início</label>
     <input type="date" name="date_from" class="form-control form-control-sm" t-att-value="date_from"/>
@@ -93,7 +101,8 @@
 
 <div class="row mb-4">
 <div class="col-12">
-<h3>Oportunidades em Aberto</h3>
+<h3 t-if="not indicacoes_page">Oportunidades em Aberto</h3>
+<h3 t-if="indicacoes_page">Indicações</h3>
 </div>
 </div>
 <div class="row mb-4">
@@ -114,10 +123,13 @@
 </div>
 <div class="row mb-4">
 <div class="col-12">
-<t t-if="not pending_data">
+<t t-if="pending_html">
+<t t-raw="pending_html"/>
+</t>
+<t t-if="not pending_data and not pending_html">
 <p class="text-muted">Nenhuma oportunidade convertida no período.</p>
 </t>
-<t t-if="pending_data">
+<t t-if="pending_data and not pending_html">
 <table class="table table-striped">
 <thead>
 <tr>
@@ -151,10 +163,13 @@
           </div>
           <div class="row mb-4">
             <div class="col-12">
-              <t t-if="not lost_data">
+              <t t-if="lost_html">
+                <t t-raw="lost_html"/>
+              </t>
+              <t t-if="not lost_data and not lost_html">
                 <p class="text-muted">Nenhuma oportunidade perdida no período.</p>
               </t>
-              <t t-if="lost_data">
+              <t t-if="lost_data and not lost_html">
                 <table class="table table-striped">
                   <thead>
                     <tr>
@@ -194,20 +209,21 @@
 <table class="table table-striped">
 <thead>
 <tr>
-                    <th title="Identificação do repasse">Repasse</th>
-                    <th title="Período de competência do repasse">Período</th>
+                    <th title="Nome do paciente">Paciente</th>
+                    <th title="Data do pagamento da fatura gerada para pagamento do médico">Data Pagamento</th>
                     <th t-if="show_all_values" title="Valor líquido do repasse">Valor</th>
                     <th title="Situação atual do repasse (liquidado, faturado, exceção ou cancelado)">Estado</th>
                     <th title="Pedido de venda vinculado ao repasse">Pedido</th>
-                    <th title="Situação do pagamento da fatura">Status Pagamento</th>
+                    <th title="Status da fatura gerada para pagamento do médico">Status Pagamento</th>
+                    <th title="Data de vencimento da fatura gerada para pagamento do médico">Data de Vencimento</th>
 </tr>
 </thead>
 <tbody>
 <t t-foreach="settlements" t-as="s">
 <t t-foreach="s['lines']" t-as="line_data">
 <tr>
-<td><t t-esc="s['settlement'].name or ''"/></td>
-<td><t t-esc="s['settlement'].date_from"/> a <t t-esc="s['settlement'].date_to"/></td>
+<td><t t-esc="line_data['patient_name']"/></td>
+<td><t t-esc="s['generated_invoice_payment_date']"/></td>
 <td t-if="show_all_values"><t t-esc="line_data['line'].settled_amount"/></td>
 <td>
 <t t-if="s['settlement'].state == 'settled'">Liquidado</t>
@@ -217,18 +233,24 @@
 </td>
 <td><t t-esc="line_data['order_name']"/></td>
 <td>
-<t t-if="line_data['invoice_state'] == 'posted'">
-<t t-if="line_data['payment_state'] == 'paid'">Pago</t>
-<t t-if="line_data['payment_state'] == 'in_payment'">Em Pagamento</t>
-<t t-if="line_data['payment_state'] == 'not_paid'">Não Pago</t>
-<t t-if="line_data['payment_state'] == 'partial'">Parcial</t>
-<t t-if="line_data['payment_state'] == 'reversed'">Estornado</t>
-<t t-else=""><t t-esc="line_data['payment_state']"/></t>
-</t>
-<t t-if="line_data['invoice_state'] != 'posted'">
+<t t-if="not s['generated_invoice_state']">
 <span class="text-muted">-</span>
 </t>
+<t t-if="s['generated_invoice_state'] == 'posted'">
+<t t-if="s['generated_invoice_payment_state'] == 'paid'">Pago</t>
+<t t-if="s['generated_invoice_payment_state'] == 'in_payment'">Em Pagamento</t>
+<t t-if="s['generated_invoice_payment_state'] == 'not_paid'">Não Pago</t>
+<t t-if="s['generated_invoice_payment_state'] == 'partial'">Parcial</t>
+<t t-if="s['generated_invoice_payment_state'] == 'reversed'">Estornado</t>
+<t t-if="s['generated_invoice_payment_state'] == 'blocked'">Bloqueado</t>
+<t t-if="s['generated_invoice_payment_state'] not in ('paid', 'in_payment', 'not_paid', 'partial', 'reversed', 'blocked')">
+<t t-esc="s['generated_invoice_payment_state']"/>
+</t>
+</t>
+<t t-if="s['generated_invoice_state'] == 'draft'">Rascunho</t>
+<t t-if="s['generated_invoice_state'] == 'cancel'">Cancelada</t>
 </td>
+<td><t t-esc="s['generated_invoice_due_date']"/></td>
 </tr>
 </t>
 </t>

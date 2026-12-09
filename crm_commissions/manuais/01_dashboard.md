@@ -47,10 +47,10 @@ O rótulo **Fatura Gerada** significa que o settlement já possui uma fatura cri
 
 ### 4. Pipeline de oportunidades
 
--   Oportunidades abertas no período e atribuídas ao usuário ou, no caso da Orientadora, aos seus SDRs vinculados
+-   Oportunidades abertas no período e atribuídas ao próprio usuário
 -   Exclusão de oportunidades com probabilidade zero ou 100
 -   Receita esperada, probabilidade e receita ponderada
--   Para Orientadoras, inclui as oportunidades próprias e dos SDRs vinculados; para SDRs, apenas as próprias
+-   Cada usuário vê apenas as suas próprias oportunidades, qualquer que seja o perfil (SDR, Orientadora, vendedor ou gestor)
 
 ### 5. Pedidos do período
 

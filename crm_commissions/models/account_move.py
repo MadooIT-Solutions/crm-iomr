@@ -17,6 +17,39 @@ _logger = logging.getLogger(__name__)
 PAYMENT_STATES = ("in_payment", "paid", "reversed", "partial")
 
 
+class AccountMove(models.Model):
+    _inherit = "account.move"
+
+    def _get_settlement_payment_date(self):
+        """Return the date the move was actually paid.
+
+        Shared by the commission closing and the portal (repasse listing).
+        The date of the payment itself wins over the reconciliation date:
+        ``account.partial.reconcile.max_date`` is the *latest* of the invoice
+        and payment dates, so a payment made before the invoice date (an
+        advance) would otherwise be reported as if it happened on the invoice
+        date. When the invoice was settled by something other than an
+        ``account.payment`` (a credit note, for example), the reconciliation
+        date is the best available answer.
+        """
+        self.ensure_one()
+        if self.state != "posted" or self.payment_state not in PAYMENT_STATES:
+            return False
+        payment_dates = [
+            payment.date
+            for payment in self.reconciled_payment_ids
+            if payment.date
+        ]
+        if payment_dates:
+            return max(payment_dates)
+        partials = (
+            self.line_ids.matched_debit_ids
+            | self.line_ids.matched_credit_ids
+        )
+        partial_dates = [partial.max_date for partial in partials if partial.max_date]
+        return max(partial_dates) if partial_dates else False
+
+
 class AccountMoveLine(models.Model):
     _inherit = "account.move.line"
 
@@ -169,35 +202,13 @@ class AccountInvoiceLineAgent(models.Model):
     def _get_payment_date(self):
         """Return the date the invoice was actually paid.
 
-        The date of the payment itself wins over the reconciliation date:
-        ``account.partial.reconcile.max_date`` is the *latest* of the invoice
-        and payment dates, so a payment made before the invoice date (an
-        advance) would otherwise be reported as if it happened on the invoice
-        date. When the invoice was settled by something other than an
-        ``account.payment`` (a credit note, for example), the reconciliation
-        date is the best available answer.
+        Delegates to ``account.move._get_settlement_payment_date`` so the
+        commission closing and the portal repasse listing share the same rule.
         """
         self.ensure_one()
-        invoice = self.invoice_id
-        if (
-            not invoice
-            or invoice.state != "posted"
-            or invoice.payment_state not in PAYMENT_STATES
-        ):
+        if not self.invoice_id:
             return False
-        payment_dates = [
-            payment.date
-            for payment in invoice.reconciled_payment_ids
-            if payment.date
-        ]
-        if payment_dates:
-            return max(payment_dates)
-        partials = (
-            invoice.line_ids.matched_debit_ids
-            | invoice.line_ids.matched_credit_ids
-        )
-        partial_dates = [partial.max_date for partial in partials if partial.max_date]
-        return max(partial_dates) if partial_dates else False
+        return self.invoice_id._get_settlement_payment_date()
 
     def _skip_settlement(self):
         """Never settle an invoice commission before the invoice is paid.

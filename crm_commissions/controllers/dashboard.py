@@ -273,15 +273,9 @@ def get_dashboard_values(env, date_from, date_to):
     achieved_amount = sum(targets.mapped("achieved_amount"))
     target_pct = achieved_amount / target_amount * 100.0 if target_amount else 0.0
 
-    # SDRs only see their own opportunities. Orientadoras and sales users
-    # linked to an Orientadora profile may see the linked SDR opportunities.
-    lead_owner_ids = [partner.id]
+    # The pipeline is personal: every user (SDR, Orientadora, salesperson or
+    # manager) only sees the opportunities assigned to their own user.
     is_sdr = env.user.has_group("crm_commissions.group_crm_commission_sdr")
-    is_orientadora = env.user.has_group(
-        "crm_commissions.group_crm_commission_orientador"
-    ) or (partner.type_partner == "orientadora" and not is_sdr)
-    if is_orientadora:
-        lead_owner_ids.extend(partner.sudo().sdr_agent_ids.ids)
     open_leads = (
         env["crm.lead"]
         .sudo()
@@ -294,7 +288,7 @@ def get_dashboard_values(env, date_from, date_to):
                 ("probability", "<", 100),
                 ("date_open", ">=", datetime_from),
                 ("date_open", "<", datetime_to_exclusive),
-                ("user_id.partner_id", "in", lead_owner_ids),
+                ("user_id", "=", env.user.id),
             ],
             order="probability desc, expected_revenue desc, id desc",
         )

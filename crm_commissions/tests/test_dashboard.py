@@ -348,9 +348,21 @@ class TestCommissionDashboard(TransactionCase):
         self.assertAlmostEqual(values["pipeline_total"], 250.0, places=2)
         self.assertAlmostEqual(values["estimated_pipeline_commission"], 50.0, places=2)
 
-    def test_10_sdr_scope_ignores_linked_other_agents(self):
+    def test_10_pipeline_only_shows_the_users_own_opportunities(self):
+        """Nenhum perfil vê oportunidades de outro usuário, nem de SDRs vinculados."""
         self.own_partner.write({"type_partner": "orientadora"})
         self.own_partner.sdr_agent_ids = [(4, self.other_partner.id)]
+        own_lead = self.env["crm.lead"].create(
+            {
+                "name": "Oportunidade própria",
+                "type": "opportunity",
+                "partner_id": self.customer.id,
+                "user_id": self.own_user.id,
+                "probability": 50.0,
+                "expected_revenue": 1000.0,
+                "date_open": datetime(2026, 8, 15, 12, 0),
+            }
+        )
         linked_lead = self.env["crm.lead"].create(
             {
                 "name": "Oportunidade de SDR vinculado",
@@ -364,23 +376,21 @@ class TestCommissionDashboard(TransactionCase):
         )
         self.env.flush_all()
 
-        values = get_dashboard_values(
-            self.dashboard_env, date(2026, 8, 1), date(2026, 8, 31)
-        )
+        def _lead_names():
+            values = get_dashboard_values(
+                self.env(user=self.own_user.id), date(2026, 8, 1), date(2026, 8, 31)
+            )
+            return [lead["name"] for lead in values["lead_data"]]
 
-        self.assertNotIn(
-            linked_lead.name, [lead["name"] for lead in values["lead_data"]]
-        )
+        self.assertEqual(_lead_names(), [own_lead.name])
 
         orientadora_group = self.env.ref(
             "crm_commissions.group_crm_commission_orientador"
         )
         self.own_user.write({"groups_id": [(4, orientadora_group.id)]})
         self.env.flush_all()
-        values = get_dashboard_values(
-            self.env(user=self.own_user.id), date(2026, 8, 1), date(2026, 8, 31)
-        )
-        self.assertIn(linked_lead.name, [lead["name"] for lead in values["lead_data"]])
+        self.assertEqual(_lead_names(), [own_lead.name])
+        self.assertNotIn(linked_lead.name, _lead_names())
 
         sales_group = self.env.ref("sales_team.group_sale_salesman")
         self.own_user.write(
@@ -393,10 +403,8 @@ class TestCommissionDashboard(TransactionCase):
             }
         )
         self.env.flush_all()
-        values = get_dashboard_values(
-            self.env(user=self.own_user.id), date(2026, 8, 1), date(2026, 8, 31)
-        )
-        self.assertIn(linked_lead.name, [lead["name"] for lead in values["lead_data"]])
+        self.assertEqual(_lead_names(), [own_lead.name])
+        self.assertNotIn(linked_lead.name, _lead_names())
 
     def test_11_target_totals_include_every_month_touched_by_period(self):
         for target_date, amount in (
