@@ -73,7 +73,7 @@ def apply_rules_for_doctors(env, commissions, mapped_categories):
     created = 0
     updated = 0
     doctors = env["res.partner"].search(
-        [("type_partner", "in", ("doctorint", "doctorext"))]
+        [("type_partner", "in", ("doctorint", "doctorext", "orientadora"))]
     )
     for partner in doctors:
         for xmlid, cats in mapped_categories.items():

@@ -29,7 +29,7 @@ class CommissionMassSettle(models.TransientModel):
         comodel_name="res.partner",
         string="Agentes",
         domain="['|', '|', ('agent', '=', True), ('target_ids', '!=', False), "
-        "('type_partner', 'in', ['doctorint', 'doctorext'])]",
+        "('type_partner', 'in', ['doctorint', 'doctorext', 'orientadora'])]",
         help="Deixe vazio para processar todos os agentes.",
     )
     settlement_type = fields.Selection(
@@ -48,15 +48,16 @@ class CommissionMassSettle(models.TransientModel):
         """Retorna agentes filtrados por equipe e/ou seleção manual.
 
         Inclui quem tem ``agent=True``, quem possui metas CRM
-        (``crm.commission.target``) e os médicos (``doctorint``/``doctorext``),
-        cujo repasse corre por fatura e pode não ter a marca de agente.
+        (``crm.commission.target``) e os médicos (``doctorint``/``doctorext``)
+        e as orientadoras, cujo repasse corre por fatura e pode não ter a marca
+        de agente.
         """
         domain = [
             "|",
             "|",
             ("agent", "=", True),
             ("target_ids", "!=", False),
-            ("type_partner", "in", ("doctorint", "doctorext")),
+            ("type_partner", "in", ("doctorint", "doctorext", "orientadora")),
         ]
         if self.team_ids:
             domain.append(("crm_team_id", "in", self.team_ids.ids))

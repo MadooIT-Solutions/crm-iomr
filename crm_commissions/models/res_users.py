@@ -17,6 +17,7 @@ class ResUsers(models.Model):
     # para não rebaixar um contato médico para um tipo não-médico ao sincronizar
     # a Função CRM com o ``type_partner`` do parceiro.
     MEDICAL_PARTNER_TYPES = ("doctorint", "doctorext")
+    REPRESENTANTE_EXT_PARTNER_TYPES = ("doctorint", "doctorext", "orientadora")
 
     # Mapa ``crm_role`` -> ``res.partner.type_partner``. As Funções que têm um
     # tipo de contato claro; ``doctor`` é tratado à parte (pode ser interno ou
@@ -92,6 +93,14 @@ class ResUsers(models.Model):
             if current in self.MEDICAL_PARTNER_TYPES:
                 return current
             return "doctorext"
+        if role == "orientadora":
+            # Orientadora pode ter type_partner orientadora ou doctorext
+ #           return self.ROLE_TO_PARTNER_TYPE.get(role, False)
+            current = self.partner_id.type_partner
+            if current == "orientadora":
+                return "orientadora"
+            # Se já for doctorext, mantém; caso contrário assume orientadora
+            return "orientadora"
         return self.ROLE_TO_PARTNER_TYPE.get(role, False)
 
     def _inverse_crm_role(self):

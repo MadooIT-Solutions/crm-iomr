@@ -9,6 +9,7 @@ class ResPartner(models.Model):
     _inherit = "res.partner"
 
     MEDICAL_AGENT_TYPES = ("doctorint", "doctorext")
+    REPRESENTANTE_EXT_TYPES = ("doctorint", "doctorext", "orientadora")
 
     type_partner = fields.Selection(
         selection_add=[
@@ -68,7 +69,7 @@ class ResPartner(models.Model):
         help="Líder da equipe de vendas da orientador(a). Vem automaticamente "
         "do crm_team.user_id (Team Leader) da equipe do contato "
         "(crm_team_id). Pode ser ajustado à mão quando a orientador(a) não "
-        "segue a equipe padrão.",
+        "Segue a equipe padrão.",
     )
     is_crm_target = fields.Float(
         string="IS-CRM target (%)",
@@ -89,22 +90,31 @@ class ResPartner(models.Model):
     )
     show_repasse_table = fields.Boolean(
         string="Ver Tabela de Repasses",
-        help="Se marcado, o médico pode visualizar a Tabela de Repasses no portal.",
+        help="Se marcado, pode visualizar a Tabela de Repasses.",
     )
     show_all_values = fields.Boolean(
         string="Ver todos os valores",
-        help="Se marcado, o médico pode visualizar todos os valores "
-        "(Expectativa, Repasse e Valor) no portal.",
+        help="Se marcado, pode visualizar todos os valores "
+        "(Expectativa, Repasse e Valor).",
     )
 
     def is_medical_agent(self):
-        """Whether this partner is a doctor.
+        """Whether this partner is a doctor or orientadora representative.
 
-        Doctors are the only profile allowed to commission HONORARIO and
-        PROCEDIMENTO categories, and the only one that reaches those lines
-        through the order's ``doctor_id`` / ``referred_partner``.
+        Doctors and orientadora representatives are the profiles allowed to
+        commission HONORARIO and PROCEDIMENTO categories, and the only ones
+        that reach those lines through the order's ``doctor_id`` /
+        ``referred_partner``.
         """
         return self.type_partner in self.MEDICAL_AGENT_TYPES
+
+    def is_representante_ext(self):
+        """Whether this partner has representative externo rights.
+
+        This includes doctors (interno/externo) and orientadora, who can
+        create settlement billing and access the repasse table.
+        """
+        return self.type_partner in self.REPRESENTANTE_EXT_TYPES
 
     def _compute_commission_related_html(self):
         """HTML com as comissões relacionadas ao parceiro.

@@ -157,7 +157,7 @@ def run(cr, commit=True):
         # Médicos têm comissão própria (Repasse por Categoria); apenas os
         # agentes de comissão lateral (orientadora/SDR/coordenadora) são
         # realinhados, e somente quando a categoria é extra.
-        if agent.type_partner in ("doctorint", "doctorext"):
+        if agent.type_partner in ("doctorint", "doctorext", "orientadora"):
             continue
         if line.settled:
             # Linha já fechada: o OCA bloqueia a escrita pelo ORM, então a

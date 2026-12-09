@@ -16,7 +16,7 @@ Escopo:
     postadas, pagas ou nao) da empresa 1.
   * ``commission.settlement.line`` e ``commission.settlement`` das linhas de
     fatura ja liquidadas, para que o valor liquidado acompanhe a comissao.
-  * Agentes com ``type_partner`` em ('doctorint', 'doctorext') NAO sao
+  * Agentes com ``type_partner`` em ('doctorint', 'doctorext', 'orientadora') NAO sao
     tocados, em pedidos, faturas ou settlements.
 
 Linhas de fatura com ``settled=True`` sao protegidas pelo OCA
