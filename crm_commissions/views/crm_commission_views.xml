@@ -276,12 +276,12 @@
                 />
                 <field name="deduct_proportional_discount" />
             </field>
-            <field name="fix_qty" position="after">
+            <xpath expr="//group[@name='commission_rule_base']" position="inside">
                 <field
                     name="multiply_fixed_by_qty"
                     invisible="commission_type != 'fixed'"
                 />
-            </field>
+            </xpath>
             <field name="section_ids" position="after">
                 <field
                     name="progressive_line_ids"
