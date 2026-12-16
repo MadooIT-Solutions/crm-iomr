@@ -191,6 +191,48 @@ class CommissionLineMixin(models.AbstractModel):
         line_gross = getattr(self.object_id, "price_total", 0.0) or 0.0
         return total_fee * line_gross / order_gross
 
+    def _get_line_discount_pct(self):
+        """Return the discount percentage from the source sale order line.
+
+        The discount is stored on ``sale.order.line.discount`` as a percentage.
+        For invoice lines, we look at the originating sale lines.
+        """
+        self.ensure_one()
+        line = self.object_id
+        # Direct sale order line
+        if hasattr(line, "discount"):
+            return getattr(line, "discount", 0.0) or 0.0
+        # Invoice line - check originating sale lines
+        sale_lines = getattr(line, "sale_line_ids", None)
+        if sale_lines:
+            # Use the average discount of the originating lines, weighted by price
+            total_weight = 0.0
+            weighted_discount = 0.0
+            for sl in sale_lines:
+                weight = getattr(sl, "price_subtotal", 0.0) or 0.0
+                if weight:
+                    total_weight += weight
+                    weighted_discount += (getattr(sl, "discount", 0.0) or 0.0) * weight
+            if total_weight:
+                return weighted_discount / total_weight
+        return 0.0
+
+    def _get_line_quantity(self):
+        """Return the quantity from the source sale order line.
+
+        For invoice lines, we look at the originating sale lines.
+        """
+        self.ensure_one()
+        line = self.object_id
+        # Direct sale order line
+        if hasattr(line, "product_uom_qty"):
+            return getattr(line, "product_uom_qty", 1.0) or 1.0
+        # Invoice line - check originating sale lines
+        sale_lines = getattr(line, "sale_line_ids", None)
+        if sale_lines:
+            return sum(getattr(sl, "product_uom_qty", 1.0) or 1.0 for sl in sale_lines)
+        return 1.0
+
     def _get_line_gross_amount(self, subtotal):
         """Return what the patient is actually charged for this line.
 
@@ -326,9 +368,21 @@ class CommissionLineMixin(models.AbstractModel):
         self.ensure_one()
         if commission and commission.amount_base_type == "net_amount_deduction":
             subtotal = self._get_deducted_base_amount(commission, subtotal)
-        return super()._get_single_commission_amount(
+        amount = super()._get_single_commission_amount(
             commission, subtotal, product, quantity
         )
+        # Apply proportional discount if enabled on the commission
+        if commission and commission.deduct_proportional_discount:
+            discount_pct = self._get_line_discount_pct()
+            if discount_pct:
+                amount *= (1.0 - discount_pct / 100.0)
+
+        # Apply quantity multiplier for fixed commissions
+        if commission and commission.commission_type == "fixed" and commission.multiply_fixed_by_qty:
+            line_qty = self._get_line_quantity()
+            amount *= line_qty
+
+        return max(amount, 0.0)
 
     def _get_progressive_target(self, refresh=True):
         """Meta de comissão progressiva do mês da venda.
@@ -401,26 +455,51 @@ class CommissionLineMixin(models.AbstractModel):
         ):
             # Defensoria Pública: flat 1% on every commissionable item, on the
             # net base (the deduction above), regardless of the category matrix.
-            return subtotal * DEFENSORIA_COORDINATOR_RATE / 100.0
-        if commission and commission.commission_type == "coordinator":
+            amount = subtotal * DEFENSORIA_COORDINATOR_RATE / 100.0
+        elif commission and commission.commission_type == "coordinator":
             policy = self.env["commission.policy"].search(
                 [("active", "=", True)], order="date_start desc", limit=1
             )
             if policy:
-                return subtotal * policy.coordinator_rate / 100.0
-            return 0.0
-        if commission and commission.commission_type == "progressive":
+                amount = subtotal * policy.coordinator_rate / 100.0
+            else:
+                amount = 0.0
+        elif commission and commission.commission_type == "progressive":
             if commission.categ_ids and product and product.categ_id:
                 categ_ids = self._get_product_category_ids(product)
                 commission_categ_ids = set(commission.categ_ids.ids)
                 if not any(cid in commission_categ_ids for cid in categ_ids):
-                    return 0.0
-            target = self._get_progressive_target()
-            performance_pct = target.performance_pct if target else 100.0
-            is_crm_ok = target.is_crm_ok if target else True
-            if "is_crm_ok" in self.env.context:
-                is_crm_ok = self.env.context.get("is_crm_ok", True)
-            return commission.compute_progressive_commission(
-                subtotal, performance_pct, is_crm_ok
-            )
-        return super()._get_commission_amount(commission, subtotal, product, quantity)
+                    amount = 0.0
+                else:
+                    target = self._get_progressive_target()
+                    performance_pct = target.performance_pct if target else 100.0
+                    is_crm_ok = target.is_crm_ok if target else True
+                    if "is_crm_ok" in self.env.context:
+                        is_crm_ok = self.env.context.get("is_crm_ok", True)
+                    amount = commission.compute_progressive_commission(
+                        subtotal, performance_pct, is_crm_ok
+                    )
+            else:
+                target = self._get_progressive_target()
+                performance_pct = target.performance_pct if target else 100.0
+                is_crm_ok = target.is_crm_ok if target else True
+                if "is_crm_ok" in self.env.context:
+                    is_crm_ok = self.env.context.get("is_crm_ok", True)
+                amount = commission.compute_progressive_commission(
+                    subtotal, performance_pct, is_crm_ok
+                )
+        else:
+            amount = super()._get_commission_amount(commission, subtotal, product, quantity)
+
+        # Apply proportional discount if enabled on the commission
+        if commission and commission.deduct_proportional_discount:
+            discount_pct = self._get_line_discount_pct()
+            if discount_pct:
+                amount *= (1.0 - discount_pct / 100.0)
+
+        # Apply quantity multiplier for fixed commissions
+        if commission and commission.commission_type == "fixed" and commission.multiply_fixed_by_qty:
+            line_qty = self._get_line_quantity()
+            amount *= line_qty
+
+        return max(amount, 0.0)

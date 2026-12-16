@@ -58,6 +58,24 @@ class Commission(models.Model):
             "from the commission base before applying the commission rate."
         ),
     )
+    deduct_proportional_discount = fields.Boolean(
+        string="Desconto Proporcional",
+        default=False,
+        help=(
+            "If enabled, when a sale order line has a discount, the same discount "
+            "percentage will be applied to reduce the commission amount. "
+            "This follows the rule: commission = base * rate * (1 - discount/100)."
+        ),
+    )
+    multiply_fixed_by_qty = fields.Boolean(
+        string="Multiplicar Valor Fixo",
+        default=True,
+        help=(
+            "When enabled, the fixed commission amount is multiplied by the "
+            "quantity from the sale order line to calculate the commission. "
+            "When disabled, the fixed amount is used as-is regardless of quantity."
+        ),
+    )
     progressive_line_ids = fields.One2many(
         string="Progressive rates",
         comodel_name="commission.progressive.line",
