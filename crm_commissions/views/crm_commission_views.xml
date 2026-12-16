@@ -274,10 +274,7 @@
                     name="deduct_card_fee"
                     invisible="amount_base_type != 'net_amount_deduction'"
                 />
-                <field
-                    name="deduct_proportional_discount"
-                    invisible="amount_base_type != 'net_amount_deduction'"
-                />
+                <field name="deduct_proportional_discount" />
                 <field
                     name="multiply_fixed_by_qty"
                     invisible="commission_type != 'fixed'"
