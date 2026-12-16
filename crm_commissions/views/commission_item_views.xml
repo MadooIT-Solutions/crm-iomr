@@ -3,9 +3,9 @@
     <record id="commission_item_form_inherit" model="ir.ui.view">
         <field name="name">commission.item.form.inherit</field>
         <field name="model">commission.item</field>
-        <field name="inherit_id" ref="commission_oca.commission_item_form"/>
+        <field name="inherit_id" ref="sale_commission_oca_product_criteria.commission_item_form_view"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='categ_ids']" position="after">
+            <xpath expr="//field[@name='categ_id']" position="after">
                 <field name="convenio_id"/>
             </xpath>
         </field>
