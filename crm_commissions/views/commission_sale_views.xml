@@ -86,6 +86,7 @@
                                     <field name="amount"/>
                                     <field name="eligible_for_commission"/>
                                     <field name="exclusion_reason"/>
+                                    <field name="convenio_id"/>
                                 </list>
                             </field>
                         </page>

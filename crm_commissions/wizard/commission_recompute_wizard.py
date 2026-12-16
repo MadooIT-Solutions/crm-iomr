@@ -14,11 +14,19 @@ class CommissionRecomputeWizard(models.TransientModel):
         string="Members",
         domain=[("member_type", "=", "orientadora")],
     )
+    convenio_id = fields.Many2one(
+        "res.partner",
+        string="Convênio",
+        domain="[('type_partner', '=', 'convenio')]",
+        help="Filtrar por convênio específico.",
+    )
 
     def action_recompute(self):
         domain = [("period_code", "=", self.period_code)]
         if self.member_ids:
             domain.append(("member_id", "in", self.member_ids.ids))
+        if self.convenio_id:
+            domain.append(("convenio_id", "=", self.convenio_id.id))
 
         results = self.env["commission.result"].search(domain)
         for result in results:

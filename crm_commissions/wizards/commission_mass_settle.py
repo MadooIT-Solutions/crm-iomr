@@ -43,6 +43,12 @@ class CommissionMassSettle(models.TransientModel):
         default="all",
         required=True,
     )
+    convenio_id = fields.Many2one(
+        "res.partner",
+        string="Convênio",
+        domain="[('type_partner', '=', 'convenio')]",
+        help="Filtrar por convênio específico.",
+    )
 
     def _get_agents(self):
         """Retorna agentes filtrados por equipe e/ou seleção manual.

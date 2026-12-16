@@ -33,6 +33,12 @@ class CommissionSaleLine(models.Model):
         "res.currency",
         related="sale_id.currency_id",
     )
+    convenio_id = fields.Many2one(
+        "res.partner",
+        string="Convênio",
+        related="sale_id.convenio_id",
+        readonly=True,
+    )
 
     @api.depends("line_type")
     def _compute_eligibility(self):
