@@ -275,6 +275,8 @@
                     invisible="amount_base_type != 'net_amount_deduction'"
                 />
                 <field name="deduct_proportional_discount" />
+            </field>
+            <field name="fix_qty" position="after">
                 <field
                     name="multiply_fixed_by_qty"
                     invisible="commission_type != 'fixed'"
