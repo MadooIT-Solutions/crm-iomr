@@ -1722,6 +1722,24 @@ class CommissionAgentRule(models.Model):
         default=10,
         help="Lower sequence = higher priority when multiple rules match.",
     )
+    deduct_proportional_discount = fields.Boolean(
+        string="Desconto Proporcional",
+        default=False,
+        help=(
+            "If enabled, when a sale order line has a discount, the same discount "
+            "percentage will be applied to reduce the commission amount. "
+            "Overrides the commission setting for this rule."
+        ),
+    )
+    multiply_fixed_by_qty = fields.Boolean(
+        string="Multiplicar Valor Fixo",
+        default=True,
+        help=(
+            "When enabled, the fixed commission amount is multiplied by the "
+            "quantity from the sale order line to calculate the commission. "
+            "Overrides the commission setting for this rule."
+        ),
+    )
 
     ORIENTADORA_EXTRA_CATEGORY_NAMES = (
         "TAXA DE SALA",

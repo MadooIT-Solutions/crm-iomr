@@ -371,14 +371,28 @@ class CommissionLineMixin(models.AbstractModel):
         amount = super()._get_single_commission_amount(
             commission, subtotal, product, quantity
         )
-        # Apply proportional discount if enabled on the commission
-        if commission and commission.deduct_proportional_discount:
+
+        # Check agent rule for override settings
+        agent_rule = self._get_matching_agent_rule(commission, product)
+
+        # Apply proportional discount: agent rule overrides commission setting
+        deduct_proportional_discount = (
+            agent_rule.deduct_proportional_discount
+            if agent_rule
+            else (commission.deduct_proportional_discount if commission else False)
+        )
+        if deduct_proportional_discount:
             discount_pct = self._get_line_discount_pct()
             if discount_pct:
                 amount *= (1.0 - discount_pct / 100.0)
 
-        # Apply quantity multiplier for fixed commissions
-        if commission and commission.commission_type == "fixed" and commission.multiply_fixed_by_qty:
+        # Apply quantity multiplier for fixed commissions: agent rule overrides commission
+        multiply_fixed_by_qty = (
+            agent_rule.multiply_fixed_by_qty
+            if agent_rule
+            else (commission.multiply_fixed_by_qty if commission else True)
+        )
+        if commission and commission.commission_type == "fixed" and multiply_fixed_by_qty:
             line_qty = self._get_line_quantity()
             amount *= line_qty
 
@@ -445,6 +459,32 @@ class CommissionLineMixin(models.AbstractModel):
             target._refresh_closing_indicators()
         return target
 
+    def _get_matching_agent_rule(self, commission, product):
+        """Find the matching agent rule for this line's agent and product category.
+
+        The rule must match:
+        - Same agent (self.agent_id)
+        - Same commission
+        - Product category in rule's categ_ids (or parent categories)
+        """
+        self.ensure_one()
+        if not self.agent_id or not commission:
+            return self.env["commission.agent.rule"]
+        categ_ids = self._get_product_category_ids(product) if product else []
+        rules = self.env["commission.agent.rule"].sudo().search(
+            [
+                ("agent_id", "=", self.agent_id.id),
+                ("commission_id", "=", commission.id),
+            ]
+        )
+        for rule in rules.sorted(key=lambda r: r.sequence):
+            if not categ_ids:
+                return rule
+            rule_categ_ids = set(rule.categ_ids.ids)
+            if any(cid in rule_categ_ids for cid in categ_ids):
+                return rule
+        return self.env["commission.agent.rule"]
+
     def _get_commission_amount(self, commission, subtotal, product, quantity):
         self.ensure_one()
         if commission and commission.amount_base_type == "net_amount_deduction":
@@ -491,14 +531,27 @@ class CommissionLineMixin(models.AbstractModel):
         else:
             amount = super()._get_commission_amount(commission, subtotal, product, quantity)
 
-        # Apply proportional discount if enabled on the commission
-        if commission and commission.deduct_proportional_discount:
+        # Check agent rule for override settings
+        agent_rule = self._get_matching_agent_rule(commission, product)
+
+        # Apply proportional discount: agent rule overrides commission setting
+        deduct_proportional_discount = (
+            agent_rule.deduct_proportional_discount
+            if agent_rule
+            else (commission.deduct_proportional_discount if commission else False)
+        )
+        if deduct_proportional_discount:
             discount_pct = self._get_line_discount_pct()
             if discount_pct:
                 amount *= (1.0 - discount_pct / 100.0)
 
-        # Apply quantity multiplier for fixed commissions
-        if commission and commission.commission_type == "fixed" and commission.multiply_fixed_by_qty:
+        # Apply quantity multiplier for fixed commissions: agent rule overrides commission
+        multiply_fixed_by_qty = (
+            agent_rule.multiply_fixed_by_qty
+            if agent_rule
+            else (commission.multiply_fixed_by_qty if commission else True)
+        )
+        if commission and commission.commission_type == "fixed" and multiply_fixed_by_qty:
             line_qty = self._get_line_quantity()
             amount *= line_qty
 

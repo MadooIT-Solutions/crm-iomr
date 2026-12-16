@@ -56,6 +56,8 @@
                                 <field name="sequence" />
                                 <field name="commission_id" />
                                 <field name="categ_ids" widget="many2many_tags" />
+                                <field name="deduct_proportional_discount" />
+                                <field name="multiply_fixed_by_qty" />
                             </list>
                         </field>
                     </group>
