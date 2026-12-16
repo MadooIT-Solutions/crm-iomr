@@ -58,6 +58,13 @@ class CommissionSale(models.Model):
          ("outras", "Outras")],
         required=True,
     )
+    convenio_id = fields.Many2one(
+        "res.partner",
+        string="Convênio",
+        domain="[('type_partner', '=', 'convenio')]",
+        help="Convênio utilizado no pedido de venda. Quando preenchido, "
+             "o cálculo das comissões filtrará por este convênio.",
+    )
     lio_package_amount = fields.Monetary(
         string="LIO Package Amount",
         currency_field="currency_id",

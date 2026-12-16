@@ -103,6 +103,7 @@ class SaleOrder(models.Model):
             "state",
             "amount_total",
             "order_line",
+            "convenio",
         }
         old_agents = (
             self._get_crm_commission_agents()
@@ -128,6 +129,9 @@ class SaleOrder(models.Model):
                     )
                 )
                 targets._refresh_from_sale_changes()
+        # Re-sync commission sales if convenio changed
+        if "convenio" in vals:
+            self._sync_commission_sales_from_orders()
         return result
 
     def _apply_commission_agent_rules(self):
@@ -372,6 +376,7 @@ class SaleOrder(models.Model):
             ),
             "surgery_type": self._detect_surgery_type(joined_names),
             "sale_category": sale_category,
+            "convenio_id": convenio.id if convenio else False,
             "status": (
                 "invoiced" if self.invoice_status == "invoiced" else "confirmed"
             ),

@@ -7,6 +7,7 @@
             <list>
                 <field name="member_id"/>
                 <field name="period_code"/>
+                <field name="convenio_id"/>
                 <field name="target_amount"/>
                 <field name="commission_base_amount"/>
                 <field name="delivery_pct" widget="progressbar"/>
@@ -44,6 +45,7 @@
                         <group>
                             <field name="member_id"/>
                             <field name="period_code"/>
+                            <field name="convenio_id"/>
                             <field name="policy_id"/>
                             <field name="target_id"/>
                         </group>
@@ -91,6 +93,7 @@
             <search>
                 <field name="member_id"/>
                 <field name="period_code"/>
+                <field name="convenio_id"/>
                 <field name="state"/>
                 <filter name="calculated" string="Calculated"
                         domain="[('state','=','calculated')]"/>
@@ -101,6 +104,8 @@
                             context="{'group_by': 'member_id'}"/>
                     <filter name="group_by_period" string="Period"
                             context="{'group_by': 'period_code'}"/>
+                    <filter name="group_by_convenio" string="Convênio"
+                            context="{'group_by': 'convenio_id'}"/>
                     <filter name="group_by_state" string="State"
                             context="{'group_by': 'state'}"/>
                 </group>

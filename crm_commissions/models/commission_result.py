@@ -1,4 +1,5 @@
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class CommissionResult(models.Model):
@@ -15,6 +16,13 @@ class CommissionResult(models.Model):
     period_code = fields.Char(
         string="Period",
         required=True,
+    )
+    convenio_id = fields.Many2one(
+        "res.partner",
+        string="Convênio",
+        domain="[('type_partner', '=', 'convenio')]",
+        help="Convênio para filtrar o cálculo da comissão. Quando preenchido, "
+             "apenas as vendas vinculadas a este convênio serão consideradas.",
     )
     policy_id = fields.Many2one(
         "commission.policy",
@@ -90,11 +98,32 @@ class CommissionResult(models.Model):
         compute="_compute_orientadora_count",
     )
 
-    @api.depends("member_id", "period_code")
+    @api.depends("member_id", "period_code", "convenio_id")
     def _compute_name(self):
         for rec in self:
             if rec.member_id and rec.period_code:
-                rec.name = f"{rec.member_id.name} - {rec.period_code}"
+                name = f"{rec.member_id.name} - {rec.period_code}"
+                if rec.convenio_id:
+                    name += f" - {rec.convenio_id.name}"
+                rec.name = name
+
+    @api.constrains("member_id", "period_code", "convenio_id")
+    def _check_unique_member_period_convenio(self):
+        for rec in self:
+            domain = [
+                ("member_id", "=", rec.member_id.id),
+                ("period_code", "=", rec.period_code),
+                ("id", "!=", rec.id),
+            ]
+            if rec.convenio_id:
+                domain.append(("convenio_id", "=", rec.convenio_id.id))
+            else:
+                domain.append(("convenio_id", "=", False))
+            if self.search_count(domain):
+                raise ValidationError(
+                    _("Já existe um resultado de comissão para este membro, "
+                      "período e convênio.")
+                )
 
     @api.depends("target_amount", "commission_base_amount")
     def _compute_delivery_pct(self):
@@ -198,11 +227,16 @@ class CommissionResult(models.Model):
             self.target_id = target.id
             self.target_amount = target.individual_target_amount
 
-        sales = self.env["commission.sale"].search([
+        # Build domain for sales search, including convenio filter if set
+        domain = [
             ("owner_member_id", "=", self.member_id.id),
             ("period_code", "=", self.period_code),
             ("status", "in", ("confirmed", "invoiced")),
-        ])
+        ]
+        if self.convenio_id:
+            domain.append(("convenio_id", "=", self.convenio_id.id))
+
+        sales = self.env["commission.sale"].search(domain)
 
         self.lio_sales_amount = sum(sales.mapped("lio_upgrade_amount"))
         self.hospital_sales_amount = sum(sales.mapped("hospital_net_amount"))
@@ -256,11 +290,16 @@ class CommissionResult(models.Model):
                 ("period_code", "=", self.period_code),
             ], limit=1)
 
-            sales = self.env["commission.sale"].search([
+            # Build domain for sales search, including convenio filter if set
+            domain = [
                 ("owner_member_id", "=", orientadora.id),
                 ("period_code", "=", self.period_code),
                 ("status", "in", ("confirmed", "invoiced")),
-            ])
+            ]
+            if self.convenio_id:
+                domain.append(("convenio_id", "=", self.convenio_id.id))
+
+            sales = self.env["commission.sale"].search(domain)
 
             achieved = sum(sales.mapped("commission_base_amount"))
             target_amount = target.individual_target_amount if target else 0.0

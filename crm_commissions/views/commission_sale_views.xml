@@ -11,6 +11,7 @@
                 <field name="patient_name"/>
                 <field name="owner_member_id"/>
                 <field name="sale_category"/>
+                <field name="convenio_id"/>
                 <field name="status"/>
                 <field name="hospital_net_amount"/>
                 <field name="lio_upgrade_amount"/>
@@ -43,6 +44,7 @@
                             <field name="patient_name"/>
                             <field name="surgery_type"/>
                             <field name="sale_category"/>
+                            <field name="convenio_id"/>
                         </group>
                     </group>
                     <group string="Financials">
@@ -105,6 +107,7 @@
                 <field name="owner_member_id"/>
                 <field name="period_code"/>
                 <field name="sale_category"/>
+                <field name="convenio_id"/>
                 <field name="status"/>
                 <filter name="this_month" string="This Month"
                         domain="[('period_code','=',time.strftime('%%Y-%%m'))]"/>
@@ -115,6 +118,8 @@
                             context="{'group_by': 'period_code'}"/>
                     <filter name="group_by_category" string="Category"
                             context="{'group_by': 'sale_category'}"/>
+                    <filter name="group_by_convenio" string="Convênio"
+                            context="{'group_by': 'convenio_id'}"/>
                     <filter name="group_by_status" string="Status"
                             context="{'group_by': 'status'}"/>
                 </group>
