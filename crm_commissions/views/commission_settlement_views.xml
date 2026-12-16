@@ -16,6 +16,46 @@
         </field>
     </record>
 
+    <!-- O botão "Faturar" (action_invoice) do account_commission_oca só
+         aparece quando ``agent_type == 'agent'``. Como o cadastro da
+         Orientadora tem ``agent_type = 'orientadora'``, o Faturamento não
+         conseguia gerar a fatura das liquidações dela (nos médicos o tipo
+         antigo permaneceu 'agent', por isso o botão aparecia). Mantém o
+         grupo de faturamento como única restrição e libera a Orientadora. -->
+    <record id="view_settlement_form_invoice_button" model="ir.ui.view">
+        <field name="name">commission.settlement.form.invoice.button</field>
+        <field name="model">commission.settlement</field>
+        <field name="priority">100</field>
+        <field name="inherit_id" ref="account_commission_oca.view_settlement_form" />
+        <field name="arch" type="xml">
+            <button name="action_invoice" position="attributes">
+                <attribute
+                    name="invisible"
+                >(state != 'settled') or (agent_type not in ('agent', 'orientadora'))</attribute>
+            </button>
+        </field>
+    </record>
+
+    <!-- Mesmo filtro do botão existe no domínio do campo settlement_ids do
+         wizard "Faturar": sem isso a liquidação da Orientadora seria
+         descartada ao abrir o assistente pelo formulário. -->
+    <record id="commission_make_invoice_form_crm" model="ir.ui.view">
+        <field name="name">commission.make.invoice.form.crm</field>
+        <field name="model">commission.make.invoice</field>
+        <field name="priority">100</field>
+        <field
+            name="inherit_id"
+            ref="account_commission_oca.commission_make_invoice_form"
+        />
+        <field name="arch" type="xml">
+            <field name="settlement_ids" position="attributes">
+                <attribute
+                    name="domain"
+                >[('state', '=', 'settled'), ('agent_type', 'in', ('agent', 'orientadora')), ('company_id', '=', company_id)]</attribute>
+            </field>
+        </field>
+    </record>
+
     <!-- Deixa rastreável a origem de cada linha fechada no CRM: a meta mensal
          que gerou a comissão de performance ou o bônus trimestral cuja
          comissão perdida foi recuperada. -->
