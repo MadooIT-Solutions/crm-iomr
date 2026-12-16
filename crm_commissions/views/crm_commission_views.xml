@@ -276,10 +276,10 @@
                 />
                 <field name="deduct_proportional_discount" />
             </field>
-            <field name="fixed_amount" position="before">
+            <field name="fix_qty" position="after">
                 <field
                     name="multiply_fixed_by_qty"
-<!--                    invisible="commission_type != 'fixed'"-->
+                    invisible="commission_type != 'fixed'"
                 />
             </field>
             <field name="section_ids" position="after">
