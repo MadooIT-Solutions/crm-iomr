@@ -256,6 +256,12 @@
         <field name="model">commission</field>
         <field name="inherit_id" ref="commission_oca.commission_form" />
         <field name="arch" type="xml">
+           <xpath expr="//group[@name='commission_rule_base']" position="inside">
+                <field
+                    name="multiply_fixed_by_qty"
+                    invisible="commission_type != 'fixed'"
+                />
+            </xpath>
             <field name="commission_type" position="after">
                 <field name="is_crm_bonus" invisible="commission_type != 'progressive'" />
                 <field name="is_crm_penalty" invisible="commission_type != 'progressive'" />
@@ -276,12 +282,7 @@
                 />
                 <field name="deduct_proportional_discount" />
             </field>
-            <xpath expr="//group[@name='commission_rule_base']" position="inside">
-                <field
-                    name="multiply_fixed_by_qty"
-                    invisible="commission_type != 'fixed'"
-                />
-            </xpath>
+
             <field name="section_ids" position="after">
                 <field
                     name="progressive_line_ids"
