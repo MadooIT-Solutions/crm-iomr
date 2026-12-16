@@ -46,6 +46,7 @@
         "views/commission_result_views.xml",
         "views/commission_member_views.xml",
         "views/commission_settlement_views.xml",
+        "views/commission_item_views.xml",
         "wizards/commission_mass_settle_views.xml",
         "wizards/commission_mass_invoice_views.xml",
         "views/commission_menu.xml",
