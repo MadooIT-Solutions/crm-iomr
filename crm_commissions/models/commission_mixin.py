@@ -487,6 +487,7 @@ class CommissionLineMixin(models.AbstractModel):
 
     def _get_commission_amount(self, commission, subtotal, product, quantity):
         self.ensure_one()
+        amount = 0.0
         if commission and commission.amount_base_type == "net_amount_deduction":
             subtotal = self._get_deducted_base_amount(commission, subtotal)
         if (

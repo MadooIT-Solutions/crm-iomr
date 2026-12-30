@@ -12,3 +12,12 @@ class CommissionItem(models.Model):
              "Quando preenchido, a regra só será usada para vendas "
              "vinculadas a este convênio.",
     )
+    multiply_fixed_by_qty = fields.Boolean(
+        string="Multiplicar Valor Fixo",
+        default=True,
+        help=(
+            "When enabled, the fixed commission amount is multiplied by the "
+            "quantity from the sale order line to calculate the commission. "
+            "When disabled, the fixed amount is used as-is regardless of quantity."
+        ),
+    )
